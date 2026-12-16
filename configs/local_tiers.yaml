@@ -1,0 +1,65 @@
+# Offline Local-GPU Tier System (Primary) + Optional Cloud Profiles
+# Use with: `rageval hardware` or `rageval run --config configs/compare.yaml --tier auto`
+# Never store secrets or API keys in this file.
+
+local_tiers:
+  tier_0_cpu_deterministic:
+    name: "Tier 0 — Offline CPU Deterministic Auditor (0 GB VRAM)"
+    judge_enabled: false
+    notes: "Runs all deterministic layers (IR, Numeric/Unit, ALCE Citations, RAGChecker claims, Ingestion Gate, RGB Negative Rejection, Counter-Evidence & Style) with zero GPU."
+
+  tier_1_local_8gb:
+    name: "Tier 1 — Local 8–15 GB VRAM / 16 GB Apple Silicon"
+    backend: ollama_native
+    base_url: "http://127.0.0.1:11434"
+    primary_judge: "qwen2.5:14b"
+    alternative_judges: ["gemma3:12b", "mistral-nemo:12b", "qwen3:8b", "phi4:14b"]
+    num_ctx: 4096
+    env:
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: "q4_0"
+
+  tier_2_local_16gb_24gb:
+    name: "Tier 2 — Local 16–32 GB VRAM (RTX 3090/4080/4090 or 32–48 GB Apple Silicon)"
+    backend: ollama_native
+    base_url: "http://127.0.0.1:11434"
+    primary_judge: "qwen3:32b"
+    alternative_judges: ["qwen3.8:27b", "gemma3:27b", "medgemma2:26b", "qwen4:35b"]
+    num_ctx: 8192
+    env:
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: "q4_0"
+
+  tier_3_local_48gb_plus:
+    name: "Tier 3 — Local Workstation 48+ GB VRAM / 64+ GB Apple Silicon (Dual-Judge Consensus)"
+    backend: vllm
+    base_url: "http://127.0.0.1:8000/v1"
+    primary_judge: "qwen4:35b"
+    secondary_judge: "gemma3:27b"
+    alternative_judges: ["qwen3:32b", "medgemma2:26b", "llama3.3:70b"]
+    num_ctx: 16384
+    vllm_flags:
+      - "--quantization fp8"
+      - "--max-model-len 16384"
+      - "--enable-prefix-caching"
+      - "--gpu-memory-utilization 0.92"
+
+optional_cloud_profiles:
+  colab_t4_15gb:
+    notebook: "notebooks/run_benchmark_colab.ipynb"
+    primary_judge: "qwen3.8:27b"
+    num_ctx: 4096
+  kaggle_2xt4_30gb:
+    notebook: "notebooks/run_benchmark_kaggle.ipynb"
+    primary_judge: "qwen3:32b"
+    secondary_judge: "gemma3:27b"
+    num_ctx: 8192
+  colab_l4_24gb:
+    notebook: "notebooks/run_benchmark_colab.ipynb"
+    primary_judge: "qwen3:32b"
+    num_ctx: 8192
+  colab_a100_40gb_80gb:
+    notebook: "notebooks/run_benchmark_colab.ipynb"
+    primary_judge: "qwen4:35b"
+    secondary_judge: "gemma3:27b"
+    num_ctx: 16384

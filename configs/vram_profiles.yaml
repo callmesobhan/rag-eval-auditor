@@ -1,0 +1,65 @@
+# Colab & Kaggle VRAM Profiles for 27B-35B+ Open-Weight Cross-Family Judges
+# Never store API keys, Colab tokens, or HF tokens in this file; use environment variables.
+
+profiles:
+  colab_t4_15gb:
+    gpu: "NVIDIA T4 (15 GB)"
+    backend: "ollama_native"
+    base_url: "http://127.0.0.1:11434"
+    env:
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: "q4_0"
+    num_ctx: 4096
+    suggested_models:
+      - "qwen3.8:27b"
+      - "gemma3:27b"
+      - "medgemma2:26b"
+
+  kaggle_2xt4_30gb:
+    gpu: "2x NVIDIA T4 (30 GB total)"
+    backend: "vllm"
+    base_url: "http://127.0.0.1:8000/v1"
+    vllm_flags:
+      - "--tensor-parallel-size 2"
+      - "--quantization awq_marlin"
+      - "--max-model-len 8192"
+      - "--gpu-memory-utilization 0.90"
+    ollama_env:
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: "q4_0"
+    num_ctx: 8192
+    suggested_models:
+      - "qwen4:35b"
+      - "qwen3:32b"
+      - "qwen3.8:27b"
+      - "gemma3:27b"
+
+  colab_l4_24gb:
+    gpu: "NVIDIA L4 (24 GB)"
+    backend: "vllm"
+    base_url: "http://127.0.0.1:8000/v1"
+    vllm_flags:
+      - "--quantization fp8"
+      - "--max-model-len 8192"
+      - "--gpu-memory-utilization 0.92"
+    num_ctx: 8192
+    suggested_models:
+      - "qwen3:32b"
+      - "qwen3.8:27b"
+      - "gemma3:27b"
+
+  colab_a100_40gb_80gb:
+    gpu: "NVIDIA A100 (40-80 GB)"
+    backend: "vllm"
+    base_url: "http://127.0.0.1:8000/v1"
+    vllm_flags:
+      - "--quantization fp8"
+      - "--max-model-len 16384"
+      - "--enable-prefix-caching"
+      - "--gpu-memory-utilization 0.92"
+    num_ctx: 16384
+    suggested_models:
+      - "qwen4:35b"
+      - "qwen3:32b"
+      - "gemma3:27b"
+      - "medgemma2:26b"
