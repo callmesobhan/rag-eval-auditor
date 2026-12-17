@@ -14,6 +14,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from rageval.metrics.citations import _deterministic_entails, split_sentences
+from rageval.metrics.rgb import is_abstention
 from rageval.schemas import EvalCase, RetrievedChunk
 
 _CLAUSE_SPLIT_RE = re.compile(r"\s*;\s+|\s+,\s+(?:whereas|while|however|and\s+in)\s+", re.IGNORECASE)
@@ -128,6 +129,9 @@ def audit_claim_diagnostics(
     hallucinated_claims = 0
 
     for ac in ans_claims:
+        if is_abstention(ac):
+            # Clean abstentions are not hallucinations or noise-induced claims
+            continue
         in_rel = any(_deterministic_entails(ac, c.text) for c in relevant_chunks)
         in_noise = any(_deterministic_entails(ac, c.text) for c in noisy_chunks)
         in_ctx = in_rel or in_noise

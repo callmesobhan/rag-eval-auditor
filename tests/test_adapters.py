@@ -64,6 +64,19 @@ def test_pure_rag_adapter_http_mode(tmp_path: Path):
     assert resp.model_info["generator"] == "medgemma-e4b"
 
 
+def test_pure_rag_citation_parser_supports_full_text_and_snippet():
+    from rageval.adapters.contrib.pure_rag import _parse_pure_rag_citations
+
+    chunks = _parse_pure_rag_citations(
+        [
+            {"rank": 1, "chunk_id": "c1", "filename": "a.md", "full_text": "Full chunk text 45 Gy."},
+            {"rank": 2, "chunk_id": "c2", "filename": "b.md", "snippet": "Snippet text 18 Gy."},
+        ]
+    )
+    assert chunks[0].text == "Full chunk text 45 Gy."
+    assert chunks[1].text == "Snippet text 18 Gy."
+
+
 def test_evidencetrace_adapter_in_process(tmp_path: Path):
     @dataclass
     class FakeSpan:

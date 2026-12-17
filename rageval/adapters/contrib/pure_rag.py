@@ -50,7 +50,14 @@ def _parse_pure_rag_citations(raw_citations: list[dict[str, Any]]) -> list[Retri
                 chunk_id=str(cit.get("chunk_id", f"chunk_{idx}")),
                 source=str(cit.get("filename") or cit.get("source") or "unknown"),
                 page=int(page_val) if page_val is not None else None,
-                text=str(cit.get("raw_text") or cit.get("text") or cit.get("excerpt") or ""),
+                text=str(
+                    cit.get("full_text")
+                    or cit.get("raw_text")
+                    or cit.get("text")
+                    or cit.get("snippet")
+                    or cit.get("excerpt")
+                    or ""
+                ),
                 scores=scores,
             )
         )

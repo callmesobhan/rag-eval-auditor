@@ -20,7 +20,17 @@ UNIT_CONVERSIONS: dict[str, tuple[str, str, float]] = {
     "cgy": ("dose", "Gy", 0.01),
     "mgy": ("dose", "Gy", 0.001),
     "gy/fx": ("dose_per_fx", "Gy/fx", 1.0),
+    "gy/fraction": ("dose_per_fx", "Gy/fx", 1.0),
+    "gy per fraction": ("dose_per_fx", "Gy/fx", 1.0),
+    "gy per fx": ("dose_per_fx", "Gy/fx", 1.0),
     "cgy/fx": ("dose_per_fx", "Gy/fx", 0.01),
+    "cgy/fraction": ("dose_per_fx", "Gy/fx", 0.01),
+    "cgy per fraction": ("dose_per_fx", "Gy/fx", 0.01),
+    "cgy per fx": ("dose_per_fx", "Gy/fx", 0.01),
+    "mgy/fx": ("dose_per_fx", "Gy/fx", 0.001),
+    "mgy/fraction": ("dose_per_fx", "Gy/fx", 0.001),
+    "mgy per fraction": ("dose_per_fx", "Gy/fx", 0.001),
+    "mgy per fx": ("dose_per_fx", "Gy/fx", 0.001),
     # Radioactivity
     "gbq": ("activity", "GBq", 1.0),
     "mbq": ("activity", "GBq", 0.001),
@@ -64,9 +74,9 @@ UNIT_CONVERSIONS: dict[str, tuple[str, str, float]] = {
     "kev": ("energy", "MeV", 0.001),
 }
 
-# Longer unit strings must come first in regex alternation
+# Longer unit strings must come first in regex alternation; allow flexible whitespace in multi-word units
 _SORTED_UNITS = sorted(UNIT_CONVERSIONS.keys(), key=len, reverse=True)
-_UNIT_ALT = "|".join(re.escape(u) for u in _SORTED_UNITS)
+_UNIT_ALT = "|".join(re.escape(u).replace(r"\ ", r"\s+") for u in _SORTED_UNITS)
 
 QUANTITY_RE = re.compile(
     rf"(?<![A-Za-z0-9_])"
@@ -124,7 +134,7 @@ class NumericAuditResult:
 
 def normalize_quantity(value: float, unit: str) -> tuple[float, str, str]:
     """Normalize `(value, unit)` into `(canonical_value, canonical_unit, dimension)`."""
-    key = unit.strip().lower()
+    key = re.sub(r"\s+", " ", unit.strip().lower())
     if key not in UNIT_CONVERSIONS:
         return (value, unit.strip(), "unknown")
     dimension, canonical_unit, factor = UNIT_CONVERSIONS[key]
@@ -183,8 +193,18 @@ def extract_quantities(text: str) -> list[NumericQuantity]:
     return found
 
 
+_COMPATIBLE_DOSE_DIMS = {"dose", "dose_per_fx"}
+
+
 def _quantities_match(a: NumericQuantity, b: NumericQuantity, rel_tol: float = 0.01) -> bool:
     if a.dimension != b.dimension:
+        return False
+    return math.isclose(a.canonical_value, b.canonical_value, rel_tol=rel_tol, abs_tol=1e-6)
+
+
+def _exact_dose_value_match(a: NumericQuantity, b: NumericQuantity, rel_tol: float = 0.01) -> bool:
+    """Allow an exact numeric match between `dose` and `dose_per_fx` (e.g. `18 Gy` vs `18 Gy/fx`)."""
+    if a.dimension not in _COMPATIBLE_DOSE_DIMS or b.dimension not in _COMPATIBLE_DOSE_DIMS:
         return False
     return math.isclose(a.canonical_value, b.canonical_value, rel_tol=rel_tol, abs_tol=1e-6)
 
@@ -227,15 +247,30 @@ def audit_numeric_fidelity(
     evidence_quantities: list[NumericQuantity] = []
     for chunk in evidence_chunks:
         evidence_quantities.extend(extract_quantities(chunk.text))
+    all_retrieved_quantities: list[NumericQuantity] = []
+    for chunk in retrieved_chunks:
+        all_retrieved_quantities.extend(extract_quantities(chunk.text))
     ref_quantities = extract_quantities(reference_answer) if reference_answer else []
     verification_pool = evidence_quantities + ref_quantities
+    broad_pool = verification_pool + all_retrieved_quantities
 
     supported = 0
     contradictions: list[dict[str, Any]] = []
     unsupported: list[dict[str, Any]] = []
 
     for q in ans_quantities:
-        if any(_quantities_match(q, ev, rel_tol=rel_tol) for ev in verification_pool):
+        if any(
+            _quantities_match(q, ev, rel_tol=rel_tol) or _exact_dose_value_match(q, ev, rel_tol=rel_tol)
+            for ev in verification_pool
+        ):
+            supported += 1
+            continue
+        # Before flagging a contradiction against a different quantity in the same sentence,
+        # check if the exact numeric quantity is supported anywhere in the retrieved chunks.
+        if any(
+            _quantities_match(q, ev, rel_tol=rel_tol) or _exact_dose_value_match(q, ev, rel_tol=rel_tol)
+            for ev in broad_pool
+        ):
             supported += 1
             continue
 

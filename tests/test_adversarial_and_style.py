@@ -34,6 +34,15 @@ def test_counter_evidence_rewards_caveats_and_cross_entity_rejection():
     assert noisy.precision == 0.5
     assert noisy.false_positive_elimination_rate == 0.0
 
+    # Snippet + filename schema (Pure-RAG counter-evidence items)
+    snippet_only = evaluate_counter_evidence(
+        [{"snippet": "Patients with eGFR < 40 mL/min require an 18 Gy renal cap.", "filename": "renal_oncology_caveats.md"}],
+        exp,
+    )
+    assert snippet_only.precision == 1.0
+    assert snippet_only.recall == 1.0
+    assert snippet_only.f1 == 1.0
+
 
 def test_style_calibration_flags_distorted_metrics():
     chunks = [

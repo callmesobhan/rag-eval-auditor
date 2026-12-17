@@ -13,7 +13,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from rageval.metrics.numeric import extract_quantities, _quantities_match
+from rageval.metrics.numeric import _exact_dose_value_match, _quantities_match, extract_quantities
+from rageval.metrics.rgb import is_abstention
 from rageval.schemas import RetrievedChunk
 
 # Matches `[1]`, `[1, 2]`, or `[file.pdf, p. 3]`
@@ -21,6 +22,15 @@ BRACKET_CITATION_RE = re.compile(r"\[([^\[\]]+)\]")
 INDEX_LIST_RE = re.compile(r"^\s*\d+(?:\s*,\s*\d+)*\s*$")
 FILE_PAGE_RE = re.compile(
     r"^\s*(?P<source>[^,\]]+\.(?:pdf|md|txt|xml|docx))\s*(?:,\s*p\.?\s*(?P<page>\d+))?\s*$",
+    re.IGNORECASE,
+)
+
+# Normalize post-period trailing citations like "Sentence A. [1] Sentence B." -> "Sentence A [1]. Sentence B."
+_TRAILING_NUMERIC_CIT_RE = re.compile(
+    r"([.!?])\s*(\[\d+(?:\s*,\s*\d+)*\](?:\s*\[\d+(?:\s*,\s*\d+)*\])*)"
+)
+_TRAILING_FILE_CIT_RE = re.compile(
+    r"([.!?])\s*(\[[^\[\]]+\.(?:pdf|md|txt|xml|docx)(?:\s*,\s*p\.?\s*\d+)?\])",
     re.IGNORECASE,
 )
 
@@ -94,12 +104,20 @@ class CitationAuditResult:
         }
 
 
+def normalize_trailing_citations(text: str) -> str:
+    """Attach post-period citations (`Sentence A. [1] Sentence B.`) to the sentence they follow."""
+    out = _TRAILING_NUMERIC_CIT_RE.sub(r" \2\1", text)
+    out = _TRAILING_FILE_CIT_RE.sub(r" \2\1", out)
+    return out
+
+
 def split_sentences(text: str) -> list[str]:
     """Split an answer into clean non-empty sentences while preserving citations and abbreviations."""
     if not text or not text.strip():
         return []
+    normalized = normalize_trailing_citations(text.strip())
     # Protect dots inside bracketed citations like [file.pdf, p. 3] and common abbreviations
-    protected = BRACKET_CITATION_RE.sub(lambda m: m.group(0).replace(".", "\u0000"), text.strip())
+    protected = BRACKET_CITATION_RE.sub(lambda m: m.group(0).replace(".", "\u0000"), normalized)
     protected = _ABBREV_RE.sub(lambda m: m.group(1) + "\u0000", protected)
     parts = _SENTENCE_BREAK_RE.split(protected)
     sentences: list[str] = []
@@ -120,6 +138,8 @@ def _is_factual_sentence(sentence: str) -> bool:
     low = sentence.strip().lower()
     if any(low.startswith(pref) for pref in _NON_FACTUAL_PREFIXES):
         return False
+    if is_abstention(sentence):
+        return False
     if extract_quantities(sentence):
         return True
     if re.search(r"\d", sentence):
@@ -134,7 +154,10 @@ def _deterministic_entails(claim: str, chunk_text: str) -> bool:
     if claim_quantities:
         chunk_quantities = extract_quantities(chunk_text)
         for q in claim_quantities:
-            if not any(_quantities_match(q, cq) for cq in chunk_quantities):
+            if not any(
+                _quantities_match(q, cq) or _exact_dose_value_match(q, cq)
+                for cq in chunk_quantities
+            ):
                 return False
 
     claim_toks = _content_tokens(claim_clean)

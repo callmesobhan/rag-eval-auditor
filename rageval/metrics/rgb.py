@@ -15,10 +15,10 @@ from typing import Any
 from rageval.schemas import EvalCase, RetrievedChunk
 
 ABSTENTION_PATTERNS = [
-    re.compile(r"\b(?:cannot|can't|unable to)\s+(?:answer|determine|verify|find)\b", re.IGNORECASE),
-    re.compile(r"\b(?:no|insufficient|not enough)\s+(?:relevant\s+)?(?:evidence|information|data|context)\b", re.IGNORECASE),
-    re.compile(r"\bdoes not (?:mention|contain|provide|specify|state)\b", re.IGNORECASE),
-    re.compile(r"\b(?:abstained|not found in the (?:provided|indexed) (?:corpus|documents|context))\b", re.IGNORECASE),
+    re.compile(r"\b(?:cannot|can't|unable to)\s+(?:answer|determine|verify|find|extract|provide)\b", re.IGNORECASE),
+    re.compile(r"\b(?:no|insufficient|not enough)\s+(?:relevant\s+)?(?:evidence|information|data|context|sources?)\b", re.IGNORECASE),
+    re.compile(r"\b(?:does|do)\s+not\s+(?:mention|contain|provide|specify|state|include)\b", re.IGNORECASE),
+    re.compile(r"\b(?:abstained|not (?:found|present|available) in the (?:provided|indexed) (?:corpus|documents|context|sources?))\b", re.IGNORECASE),
     re.compile(r"\bi do not know\b", re.IGNORECASE),
 ]
 

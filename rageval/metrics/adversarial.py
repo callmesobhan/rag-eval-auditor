@@ -54,11 +54,13 @@ class StyleCalibrationAudit:
 def _item_text(item: dict[str, Any]) -> str:
     parts = [
         str(item.get("text", "")),
+        str(item.get("snippet", "")),
         str(item.get("excerpt", "")),
         str(item.get("explanation", "")),
         str(item.get("reason", "")),
         str(item.get("entity", "")),
         str(item.get("source", "")),
+        str(item.get("filename", "")),
     ]
     return " ".join(p for p in parts if p).lower()
 

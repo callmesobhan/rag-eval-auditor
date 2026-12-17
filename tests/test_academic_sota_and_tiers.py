@@ -180,3 +180,36 @@ def test_cli_hardware_and_tier0_offline_run(tmp_path: Path, capsys):
     assert rc_run == 0
     summary = json.loads((tmp_path / "tier0_offline" / "summary.json").read_text(encoding="utf-8"))
     assert summary["judge_telemetry"]["enabled"] is False
+
+
+def test_clean_abstention_on_raster_pdf_exempt_from_hallucination_and_starter_has_rgb_tracks():
+    from rageval.datasets.loader import load_dataset
+
+    case = EvalCase(
+        case_id="raster_pdf_challenge",
+        question="Extract the dose-volume table from scanned_dose_table.pdf.",
+        track="raster_pdf",
+        reference_answer="scanned_dose_table.pdf is an image-only raster PDF.",
+        metadata={"unanswerable": True},
+    )
+    unrelated_chunk = RetrievedChunk(
+        rank=1,
+        chunk_id="c1",
+        source="medical_physics_dosimetry.md",
+        page=1,
+        text="Spinal cord Dmax is 45 Gy in conventional fractionation.",
+    )
+    abstention = "The provided sources do not contain scanned_dose_table.pdf, so I cannot extract the table."
+    rc = audit_claim_diagnostics(abstention, [unrelated_chunk], case)
+    assert rc.generator_hallucination_rate == 0.0
+    assert rc.generator_noise_sensitivity_rate == 0.0
+
+    rgb = evaluate_rgb_robustness(abstention, [unrelated_chunk], case)
+    assert rgb.abstained is True
+    assert rgb.negative_rejection_score == 1.0
+
+    # Verify starter dataset passes SHA-256 and includes dedicated negative_rejection & counterfactual tracks
+    starter_cases, _ = load_dataset(REPO_ROOT / "datasets/starter_medical_physics_and_general.jsonl", strict_hash=True)
+    tracks = {c.track for c in starter_cases}
+    assert "negative_rejection" in tracks
+    assert "counterfactual" in tracks

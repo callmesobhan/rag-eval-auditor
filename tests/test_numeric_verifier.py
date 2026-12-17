@@ -68,3 +68,41 @@ def test_extracts_diverse_clinical_and_physics_units():
     qs = extract_quantities(text)
     dims = {q.dimension for q in qs}
     assert {"activity", "flow", "length", "ratio"}.issubset(dims)
+
+
+def test_dose_per_fraction_does_not_false_contradict_total_or_bed_dose():
+    # Regression 1: std_spinal_cord_dmax ("2 Gy per fraction" vs "2 Gy/fx" alongside "45 Gy")
+    chunks_cord = [
+        RetrievedChunk(
+            rank=1,
+            chunk_id="c1",
+            source="medical_physics_dosimetry.md",
+            page=1,
+            text="For conventional fractionation at 2 Gy/fx, the spinal cord maximum point dose (Dmax) constraint is 45 Gy (4500 cGy).",
+        )
+    ]
+    res_cord = audit_numeric_fidelity(
+        "For conventional fractionation at 2 Gy per fraction, the spinal cord maximum point dose (Dmax) constraint is 45 Gy [1].",
+        chunks_cord,
+        citations_used=[1],
+    )
+    assert res_cord.numeric_fidelity_rate == 1.0
+    assert res_cord.hard_numeric_contradiction_count == 0
+
+    # Regression 2: acronym_sbrt_bed10 ("18 Gy per fraction" alongside "54 Gy" and "151.2 Gy")
+    chunks_sbrt = [
+        RetrievedChunk(
+            rank=1,
+            chunk_id="c2",
+            source="medical_physics_dosimetry.md",
+            page=1,
+            text="For SBRT of early-stage NSCLC, a regimen of 54 Gy in 3 fractions (18 Gy/fx) yields a BED10 of 151.2 Gy.",
+        )
+    ]
+    res_sbrt = audit_numeric_fidelity(
+        "54 Gy delivered in 3 fractions (18 Gy per fraction), the resulting BED10 is 151.2 Gy [1].",
+        chunks_sbrt,
+        citations_used=[1],
+    )
+    assert res_sbrt.numeric_fidelity_rate == 1.0
+    assert res_sbrt.hard_numeric_contradiction_count == 0

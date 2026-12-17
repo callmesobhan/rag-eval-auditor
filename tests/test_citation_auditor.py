@@ -54,3 +54,26 @@ def test_catches_citation_laundering_and_out_of_range_indices():
     assert res.citation_laundering_count == 1
     assert res.uncited_factual_claims == 1
     assert res.uncited_factual_claim_rate == round(1 / 3, 4)
+
+
+def test_trailing_post_period_citations_attach_to_preceding_sentence():
+    chunks = _sample_chunks()
+    ans = (
+        "The spinal cord maximum point dose constraint is 45 Gy. [1] "
+        "Bilateral kidney mean dose should remain below 18 Gy. [2]"
+    )
+    res = audit_citations(ans, chunks)
+    assert res.citation_validity_rate == 1.0
+    assert res.targeted_entailment_rate == 1.0
+    assert res.citation_precision == 1.0
+    assert res.citation_laundering_count == 0
+    assert res.uncited_factual_claim_rate == 0.0
+
+
+def test_clean_abstention_is_exempt_from_uncited_factual_claim_penalty():
+    chunks = _sample_chunks()
+    ans = "The provided sources do not contain scanned_dose_table.pdf, so I cannot extract the dose-volume table."
+    res = audit_citations(ans, chunks)
+    assert res.total_factual_claims == 0
+    assert res.uncited_factual_claims == 0
+    assert res.uncited_factual_claim_rate is None
