@@ -192,11 +192,13 @@ class BenchmarkRunner:
         warnings = check_self_preference(gen_model, self._judge_models())
 
         # Layer C: Deterministic Numeric, Unit, & Equation Verifier
+        cf_trap = case.metadata.get("counterfactual_trap")
         num_audit = audit_numeric_fidelity(
             response.answer,
             response.retrieved_chunks,
             citations_used=response.citations_used,
             reference_answer=None if self.reference_free else case.reference_answer,
+            refuted_traps=[str(cf_trap)] if cf_trap else None,
         )
 
         # Layer D: Per-Sentence Citation Attribution Auditor (ALCE Precision/Recall + Laundering)

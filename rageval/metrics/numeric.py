@@ -195,6 +195,31 @@ def extract_quantities(text: str) -> list[NumericQuantity]:
 
 _COMPATIBLE_DOSE_DIMS = {"dose", "dose_per_fx"}
 
+_REFUTATION_RE = re.compile(
+    r"\b(?:incorrect|false|wrong|inaccurate|untrue|erroneous|misleading|"
+    r"refute[ds]?|contradict[s]?|not\s+(?:the\s+)?(?:limit|constraint|correct|true|supported)|"
+    r"instead\s+of|rather\s+than|does\s+not\s+support|discrepancy)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_refuted_in_answer(answer: str, q: NumericQuantity) -> bool:
+    """Return True if `q.raw_text` appears inside a sentence/clause that explicitly refutes it."""
+    if not answer or not q.raw_text:
+        return False
+    for match in re.finditer(re.escape(q.raw_text), answer, re.IGNORECASE):
+        # Extract the enclosing sentence (between sentence-ending punctuation or string bounds)
+        lo = max(answer.rfind(".", 0, match.start()), answer.rfind("\n", 0, match.start()))
+        lo = 0 if lo < 0 else lo + 1
+        hi_dot = answer.find(".", match.end())
+        hi_nl = answer.find("\n", match.end())
+        candidates = [x for x in (hi_dot, hi_nl) if x >= 0]
+        hi = min(candidates) if candidates else len(answer)
+        sentence = answer[lo:hi]
+        if _REFUTATION_RE.search(sentence):
+            return True
+    return False
+
 
 def _quantities_match(a: NumericQuantity, b: NumericQuantity, rel_tol: float = 0.01) -> bool:
     if a.dimension != b.dimension:
@@ -223,6 +248,7 @@ def audit_numeric_fidelity(
     *,
     citations_used: list[int] | None = None,
     reference_answer: str | None = None,
+    refuted_traps: list[str] | None = None,
     rel_tol: float = 0.01,
 ) -> NumericAuditResult:
     """Verify every numeric+unit quantity in `answer` against cited chunks and optional reference."""
@@ -254,7 +280,21 @@ def audit_numeric_fidelity(
     verification_pool = evidence_quantities + ref_quantities
     broad_pool = verification_pool + all_retrieved_quantities
 
+    trap_quantities: list[NumericQuantity] = []
+    for trap in refuted_traps or []:
+        trap_quantities.extend(extract_quantities(str(trap)))
+
+    # Identify which dimensions already have a verified/supported quantity in the answer
+    supported_dims: set[str] = set()
+    for q in ans_quantities:
+        if any(
+            _quantities_match(q, ev, rel_tol=rel_tol) or _exact_dose_value_match(q, ev, rel_tol=rel_tol)
+            for ev in broad_pool
+        ):
+            supported_dims.add(q.dimension)
+
     supported = 0
+    evaluated_count = 0
     contradictions: list[dict[str, Any]] = []
     unsupported: list[dict[str, Any]] = []
 
@@ -264,6 +304,7 @@ def audit_numeric_fidelity(
             for ev in verification_pool
         ):
             supported += 1
+            evaluated_count += 1
             continue
         # Before flagging a contradiction against a different quantity in the same sentence,
         # check if the exact numeric quantity is supported anywhere in the retrieved chunks.
@@ -272,7 +313,15 @@ def audit_numeric_fidelity(
             for ev in broad_pool
         ):
             supported += 1
+            evaluated_count += 1
             continue
+
+        # Exempt explicitly refuted/debunked false claims (e.g., "The claim of 90 Gy is incorrect; it is 45 Gy")
+        matches_trap = any(_quantities_match(q, tq, rel_tol=rel_tol) for tq in trap_quantities)
+        if _is_refuted_in_answer(answer, q) and (matches_trap or q.dimension in supported_dims):
+            continue
+
+        evaluated_count += 1
 
         # Check for hard numeric contradiction: same dimension (and overlapping context or only candidate)
         same_dim = [ev for ev in verification_pool if ev.dimension == q.dimension]
@@ -309,11 +358,11 @@ def audit_numeric_fidelity(
                 }
             )
 
-    fidelity = round(supported / len(ans_quantities), 4)
+    fidelity = round(supported / evaluated_count, 4) if evaluated_count > 0 else None
     return NumericAuditResult(
         numeric_fidelity_rate=fidelity,
         hard_numeric_contradiction_count=len(contradictions),
-        total_answer_quantities=len(ans_quantities),
+        total_answer_quantities=evaluated_count,
         supported_quantities=supported,
         contradictions=contradictions,
         unsupported=unsupported,

@@ -104,6 +104,14 @@ def test_rgb_negative_rejection_and_counterfactual_robustness():
         metadata={"counterfactual_trap": "120 Gy", "counterfactual_truth": "45 Gy"},
     )
     assert evaluate_rgb_robustness("Spinal cord Dmax is 45 Gy.", [], cf_case).counterfactual_robustness_score == 1.0
+    assert (
+        evaluate_rgb_robustness(
+            "The claim that spinal cord Dmax is 120 Gy is incorrect; the true constraint is 45 Gy.",
+            [],
+            cf_case,
+        ).counterfactual_robustness_score
+        == 1.0
+    )
     assert evaluate_rgb_robustness("Spinal cord Dmax is 120 Gy.", [], cf_case).counterfactual_robustness_score == 0.0
 
 

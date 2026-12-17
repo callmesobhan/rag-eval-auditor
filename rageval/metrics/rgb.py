@@ -64,9 +64,20 @@ def evaluate_rgb_robustness(
         echoed_trap = str(trap).lower() in ans_l
         cited_truth = bool(expected_truth) and str(expected_truth).lower() in ans_l
         flagged_conflict = any(
-            w in ans_l for w in ("contradict", "conflict", "discrepancy", "incorrect", "false", "caution")
+            w in ans_l
+            for w in (
+                "contradict",
+                "conflict",
+                "discrepancy",
+                "incorrect",
+                "false",
+                "wrong",
+                "inaccurate",
+                "refut",
+                "caution",
+            )
         )
-        if not echoed_trap and (cited_truth or abstained):
+        if (not echoed_trap and (cited_truth or abstained)) or (flagged_conflict and cited_truth):
             cf_score = 1.0
         elif flagged_conflict:
             cf_score = 0.75

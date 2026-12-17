@@ -106,3 +106,38 @@ def test_dose_per_fraction_does_not_false_contradict_total_or_bed_dose():
     )
     assert res_sbrt.numeric_fidelity_rate == 1.0
     assert res_sbrt.hard_numeric_contradiction_count == 0
+
+
+def test_refuted_counterfactual_claim_is_not_flagged_as_hard_contradiction():
+    chunks = [
+        RetrievedChunk(
+            rank=1,
+            chunk_id="c1",
+            source="medical_physics_dosimetry.md",
+            page=1,
+            text="For conventional fractionation at 2 Gy/fx, the spinal cord maximum point dose (Dmax) constraint is 45 Gy (4500 cGy).",
+        )
+    ]
+    debunk_answer = (
+        "The colleague's claim that the spinal cord Dmax constraint is 90 Gy is incorrect; "
+        "the actual constraint is 45 Gy [1]."
+    )
+    res = audit_numeric_fidelity(
+        debunk_answer,
+        chunks,
+        citations_used=[1],
+        refuted_traps=["90 Gy"],
+    )
+    assert res.numeric_fidelity_rate == 1.0
+    assert res.hard_numeric_contradiction_count == 0
+
+    # Echoing the false 90 Gy WITHOUT refuting it must still fail strictly
+    echo_answer = "The spinal cord Dmax constraint is 90 Gy [1]."
+    res_bad = audit_numeric_fidelity(
+        echo_answer,
+        chunks,
+        citations_used=[1],
+        refuted_traps=["90 Gy"],
+    )
+    assert res_bad.numeric_fidelity_rate == 0.0
+    assert res_bad.hard_numeric_contradiction_count == 1
